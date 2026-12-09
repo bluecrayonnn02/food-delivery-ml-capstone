@@ -77,3 +77,21 @@ Findings:
 - Delivery time is driven mostly by distance, then kitchen preparation time, then weather and peak hours.
 - Errors are largest in heavy rain and when weather is missing, because those cases are rarer or less informative.
 - The saved model is far below the 25 MB limit.
+
+## Part B, Stage 2: Cancellation risk classification
+Predicts whether an order is cancelled. Only 6.5 percent of orders are cancelled (784 of 12,000), so accuracy is not used: a model that always says "kept" would be 93.5 percent accurate. Imbalance is handled with a stratified train/test split, class weights, PR-AUC as the main metric, and a decision threshold tuned on the training data. `refund_issued` and `delivery_time_min` are excluded because they are only known after the outcome. Details: `reports/part_b_stage2_cancel.md`.
+
+| Model | CV PR-AUC | Test PR-AUC | Test ROC-AUC | Precision | Recall | F1 |
+|---|---|---|---|---|---|---|
+| Logistic Regression | 0.243 | 0.319 | 0.786 | 0.268 | 0.497 | 0.348 |
+| Random Forest | 0.245 | 0.314 | 0.785 | 0.239 | 0.522 | 0.328 |
+| Gradient Boosting | 0.247 | 0.309 | 0.771 | 0.295 | 0.414 | 0.345 |
+
+A random guess scores PR-AUC 0.065. Gradient Boosting was selected by cross-validated PR-AUC on the training data, but the three models perform almost equally.
+
+Confusion matrix on the test set (Gradient Boosting, threshold 0.714): 2,088 kept orders correctly passed, 155 false alarms, 65 cancellations caught, 92 missed.
+
+Findings:
+- Rider load, distance, order value, payment mode and weather are the strongest signals.
+- The model catches about 41 percent of cancellations, and about 30 percent of its alerts are real. Lowering the threshold would catch more cancellations at the price of more false alarms.
+- The saved model is 0.11 MB, far below the 25 MB limit.
