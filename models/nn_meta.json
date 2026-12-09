@@ -1,0 +1,26 @@
+{
+ "num_features": [
+  "distance_km",
+  "prep_time_min",
+  "rider_load",
+  "items",
+  "order_value_inr",
+  "hour",
+  "day_of_week",
+  "is_weekend",
+  "is_peak",
+  "promo_used"
+ ],
+ "cat_features": [
+  "weather",
+  "payment_mode",
+  "city"
+ ],
+ "eta_target_mean": 53.19717612088184,
+ "eta_target_std": 14.134783917339764,
+ "cancel_threshold": 0.7902718782424927,
+ "hidden_layers": [
+  64,
+  32
+ ]
+}
