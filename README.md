@@ -95,3 +95,21 @@ Findings:
 - Rider load, distance, order value, payment mode and weather are the strongest signals.
 - The model catches about 41 percent of cancellations, and about 30 percent of its alerts are real. Lowering the threshold would catch more cancellations at the price of more false alarms.
 - The saved model is 0.11 MB, far below the 25 MB limit.
+
+## Part B, Stage 3: Neural network challenger (PyTorch)
+A small feed-forward network (input, 64, 32, output; ReLU, dropout 0.1, Adam, early stopping on a validation slice of the training data) competes against the simple models from Stages 1 and 2. It uses the same features, the same split and seed 42. Details: `reports/part_b_stage3_nn.md`.
+
+| Task | Linear / logistic regression | Neural network |
+|---|---|---|
+| Delivery time, test MAE (min) | 3.486 | 3.577 |
+| Delivery time, test R2 | 0.884 | 0.881 |
+| Cancellation, test PR-AUC | 0.319 | 0.281 |
+| Cancellation, test ROC-AUC | 0.786 | 0.776 |
+
+For cancellation the network uses a positive class weight of 14.3 and a threshold of 0.790 tuned on the validation slice (precision 0.374, recall 0.255, F1 0.303 on the test set).
+
+Findings:
+- The neural network does not beat the simple models. Delivery time in this dataset is made mostly of additive effects (distance, preparation time, weather, peak hour), which linear models capture almost perfectly, so the extra flexibility brings no gain.
+- The cancellation difference is within noise, because the test set holds only about 157 cancelled orders.
+- Each pipeline (preprocessing plus weights) is 0.019 MB, far below the 25 MB limit.
+- Recommendation: use the simpler models for serving. They are easier to explain and at least as accurate.
