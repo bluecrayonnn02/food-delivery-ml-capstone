@@ -61,3 +61,19 @@ See `reports/part_a_cleaning_log.md` for the exact counts.
 
 ## Statistical summary
 See `reports/part_a_cleaning_log.md`.
+
+## Part B, Stage 1: Delivery time (ETA) regression
+Predicts `delivery_time_min` for completed orders. Cancelled orders are excluded because they have no real delivery time. `refund_issued` and `cancelled` are excluded as features because they are not known when the order is placed. Details and tables: `reports/part_b_stage1_eta.md`.
+
+| Model | Test MAE (min) | Test RMSE (min) | Test R2 |
+|---|---|---|---|
+| Baseline (mean) | 11.09 | 13.95 | 0.00 |
+| Linear Regression | 3.49 | 4.74 | 0.88 |
+| Decision Tree | 4.61 | 6.03 | 0.81 |
+| Random Forest | 3.98 | 5.28 | 0.86 |
+
+Findings:
+- Linear Regression is the best model (chosen by cross-validated MAE on the training data), with an average error of about 3.5 minutes against 11.1 for the baseline.
+- Delivery time is driven mostly by distance, then kitchen preparation time, then weather and peak hours.
+- Errors are largest in heavy rain and when weather is missing, because those cases are rarer or less informative.
+- The saved model is far below the 25 MB limit.
