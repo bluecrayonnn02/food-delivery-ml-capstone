@@ -135,7 +135,8 @@ Fn = Fm / np.linalg.norm(Fm, axis=1, keepdims=True)
 Sc = Fn @ Fn.T
 np.fill_diagonal(Sc, -1)
 top5 = np.argsort(-Sc, axis=1)[:, :5]
-same = (rest["cuisine"].values[top5] == rest["cuisine"].values[:, None]).mean()
+cu = rest["cuisine"].to_numpy(dtype=object)
+same = (cu[top5] == cu[:, None]).mean()
 note(f"- Features: cuisine (one-hot, weight 2), rating, preparation time, price tier (weight 0.5). Covers all {len(rest)} restaurants, including ones with no ratings (cold start).")
 note(f"- Share of the 5 nearest neighbours with the same cuisine: {same:.3f} (random would be about {1 / rest['cuisine'].nunique():.3f})")
 ex = rest.iloc[0]
