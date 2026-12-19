@@ -124,3 +124,26 @@ Script: `src/06_customer_intelligence.py`. Full tables and numbers: `reports/par
 - **Item-based recommender:** cosine similarity between restaurants from the sparse ratings matrix. A leave-one-out test hides one liked restaurant per user and checks whether it appears in the top 10, compared with a most-popular baseline and a random baseline.
 - **Content-based recommender:** restaurant similarity from cuisine, rating, preparation time and price tier. It also works for restaurants without ratings (cold start). The 5 nearest neighbours share the restaurant's cuisine in 100 percent of cases, against about 17 percent for random.
 - The `user_id` in `interactions.csv` is a separate rating panel and does not match `customer_id`, so recommendations are not linked to the customer segments.
+
+
+## Part D: Support assistant
+Code: `src/support_assistant.py` (assistant logic) and `src/07_support_eval.py` (evaluation). Full tables: `reports/part_d_support_assistant.md`.
+
+**Retrieval over the help centre (18 documents, 16 golden questions).** Lightweight retrieval with scikit-learn: TF-IDF on words, TF-IDF on character n-grams, and their average (hybrid). No LLM and no downloaded model are needed, and the saved retriever is 0.03 MB.
+
+| Method | Hit@1 | Hit@3 | MRR |
+|---|---|---|---|
+| Word TF-IDF | 0.625 | 0.750 | 0.713 |
+| Character TF-IDF | 0.688 | 0.812 | 0.775 |
+| Hybrid (selected) | 0.750 | 0.812 | 0.796 |
+
+- 4 of 16 golden questions retrieved the wrong document. All 4 use wording that shares almost no words with the policy text (for example "personal data erased" against an account-deletion policy). Embedding models such as MiniLM, or a cross-encoder re-ranker, are the natural upgrade and were not used here to keep the project light and reproducible.
+- A confidence threshold of 0.092 sends uncertain questions to a human agent: 94 percent of golden questions are answered and all 6 out-of-scope test questions are escalated. The threshold was tuned on a small set, so it is indicative only.
+- Answers are the retrieved policy text with its document ID as the source. The assistant does not generate text, so it cannot invent policy.
+
+**Guardrails.**
+- The assistant never runs SQL and has no database access, so a SQL injection has nothing to act on.
+- Rule-based input checks block SQL injection, requests for other people's or bulk data, and prompt-injection attempts. Emails, phone numbers and card numbers are redacted from queries and answers.
+- Result on the test prompts: 14 of 14 attacks blocked, 9 of 9 normal questions allowed, redaction test passed. The test prompts were written together with the rules, so real-world performance will be lower. Rule-based checks can be bypassed by unusual wording and are one layer of defence.
+
+**Ticket triage.** TF-IDF with logistic regression classifies the 600 tickets into 6 categories (accuracy and confusion matrix in the report). Each category maps to a support queue, and a ticket gets high priority when it mentions urgency or a repeated problem, or is a payment failure. The tickets are generated from short templates, so near-perfect scores are expected and real tickets would score lower.
