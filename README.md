@@ -113,3 +113,14 @@ Findings:
 - The cancellation difference is within noise, because the test set holds only about 157 cancelled orders.
 - Each pipeline (preprocessing plus weights) is 0.019 MB, far below the 25 MB limit.
 - Recommendation: use the simpler models for serving. They are easier to explain and at least as accurate.
+
+
+## Part C: Customer intelligence
+Script: `src/06_customer_intelligence.py`. Full tables and numbers: `reports/part_c_customer_intelligence.md`.
+
+- **Segmentation:** K-means on four standardised behaviour features (monthly orders, average order value, promo share, late-night share). The number of clusters is chosen by silhouette score over k = 2 to 8, and each segment is profiled by its mean feature values.
+- **PCA:** explained variance per component and the loadings of the first two components. K-means on only the first two components is compared with the full clustering (adjusted Rand index) to check that two dimensions keep the structure.
+- **Anomaly detection:** Isolation Forest on order size, value, distance, preparation time, delivery time and rider load, evaluated against the injected anomalies in `anomaly_truth.csv` (used only for evaluation, never for training) and compared with a simple rule (items of 25 or more).
+- **Item-based recommender:** cosine similarity between restaurants from the sparse ratings matrix. A leave-one-out test hides one liked restaurant per user and checks whether it appears in the top 10, compared with a most-popular baseline and a random baseline.
+- **Content-based recommender:** restaurant similarity from cuisine, rating, preparation time and price tier. It also works for restaurants without ratings (cold start). The 5 nearest neighbours share the restaurant's cuisine in 100 percent of cases, against about 17 percent for random.
+- The `user_id` in `interactions.csv` is a separate rating panel and does not match `customer_id`, so recommendations are not linked to the customer segments.
