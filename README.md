@@ -147,3 +147,85 @@ Code: `src/support_assistant.py` (assistant logic) and `src/07_support_eval.py` 
 - Result on the test prompts: 14 of 14 attacks blocked, 9 of 9 normal questions allowed, redaction test passed. The test prompts were written together with the rules, so real-world performance will be lower. Rule-based checks can be bypassed by unusual wording and are one layer of defence.
 
 **Ticket triage.** TF-IDF with logistic regression classifies the 600 tickets into 6 categories (accuracy and confusion matrix in the report). Each category maps to a support queue, and a ticket gets high priority when it mentions urgency or a repeated problem, or is a payment failure. The tickets are generated from short templates, so near-perfect scores are expected and real tickets would score lower.
+
+## Part E: MLOps and responsible AI
+
+### Model serving (FastAPI)
+Code: `src/api.py`. Tests: `src/08_api_test.py` (12 of 12 pass, see `reports/part_e_api_tests.md`). Start the service with `uvicorn api:app --app-dir src --port 8000` and open `/docs` for the interactive page.
+
+| Endpoint | Purpose |
+|---|---|
+| GET /health | Service status and loaded models |
+| POST /predict/eta | Delivery time estimate (linear regression) |
+| POST /predict/cancellation | Cancellation risk score and high-risk flag (gradient boosting, tuned threshold) |
+| POST /recommend | Restaurant recommendations (content-based or item-based) |
+| POST /support/ask | Help-centre question answering with guardrails |
+| POST /support/triage | Ticket category, queue and priority |
+
+All inputs are validated with pydantic (types, ranges, allowed values), and bad input returns HTTP 422. The cancellation response states that the score is a ranking score and not a calibrated probability.
+
+### Drift monitoring
+Code: `src/09_monitoring_fairness.py`. Full tables: `reports/part_e_monitoring_fairness.md`.
+
+**Data drift.** Population Stability Index (below 0.1 stable, 0.1 to 0.25 moderate, above 0.25 major) plus a KS test for numeric features, comparing orders before 2026-04-01 (9,005 rows) with orders from 2026-04-01 (2,995 rows).
+- On the real later period every feature is stable (PSI at most 0.011). The KS test gives p = 0.015 for distance only, a marginal result among three tests, with a PSI of 0.006.
+- On a simulated shift (distances x1.4, preparation time +4 minutes, order value +15 percent, more heavy rain and cash orders) the monitor flags distance (PSI 0.314), preparation time (0.429) and weather (0.546) as major and payment mode (0.205) as moderate. The +15 percent order-value change was missed by PSI (0.070) but caught by the KS test (p below 0.001).
+
+**Concept drift.** The saved ETA model is scored week by week on held-out orders. Baseline MAE (first 6 weeks) is 3.61 minutes; the alert limit is 1.5 times the baseline (5.42 minutes) for 2 consecutive weeks.
+- The real data raises no alert.
+- In a simulated rider-shortage shift starting in week 13, the weekly MAE rises to about 8 minutes (the app promises delivery about 8 minutes too fast) and the alert fires in week 14.
+- A control chart on the weekly cancellation rate (baseline 6.3 percent, upper limit baseline plus 3 standard errors) stays quiet on the real data and alerts in weeks 13 to 16 when 5 percent extra cancellations are simulated. The last week has only 98 orders, so its limit is wider and it does not alert.
+- The drift scenarios are simulated by design, so they show that the monitor works, not that the real model has drifted.
+
+**Response plan.** Review when PSI exceeds 0.25 on two or more key features. Retrain on recent orders when the weekly MAE or the cancellation rate stays above its limit. A retrained model runs in shadow mode and is promoted only if it beats the current one on recent data; the previous model is kept for rollback. Labels arrive after the order, so concept drift is measured with a delay, while data drift needs no labels.
+
+### Fairness checks
+The data has no personal attributes (age, gender, religion), so the groups are city, payment mode and weather. City can proxy for socio-economic differences and cash payment can correlate with income.
+
+- **Flag rates differ strongly** (lowest/highest ratio 0.50 by city, 0.13 by payment mode, 0.28 by weather, against the 0.80 rule of thumb). Much of this follows real differences in cancellation: cash orders cancel at 14.6 percent against 4.1 to 5.1 percent for the other payment modes, and heavy-rain orders at 15.9 percent against 4.4 to 6.1 percent.
+- **The main concern is false alarms.** About 20 percent of cash customers who would not cancel are flagged (false positive rate 0.196), against 0.030 to 0.047 for card, UPI and wallet customers (about four to six times higher). Heavy-rain orders have a false positive rate of 0.183 against about 0.06 for the others.
+- **City differences** (recall from 0.28 in Bengaluru to 0.51 in Pune) rest on only 25 to 40 cancellations per city, so they are close to statistical noise. The same holds for wallet (10 cancellations).
+- **The ETA model is consistent across groups:** the largest-to-smallest MAE ratio is 1.18 by city, 1.15 by payment mode and 1.18 by weather, below the 1.25 level that would call for investigation. It promises delivery slightly too fast in heavy rain (0.52 minutes) and when weather is unknown (0.80 minutes, 43 orders only).
+- **No mitigation has been applied.** Before real use, check calibration per group and consider group-specific thresholds. Until then a flag only triggers a friendly confirmation step and never an automatic action.
+
+### Responsible deployment
+- Intended use: estimate delivery times and rank orders for human review of cancellation risk. Not for automatic penalties, blocking, pricing or any decision about a person.
+- Human in the loop: no order is cancelled and no customer is blocked automatically.
+- Privacy: emails, phone numbers and card numbers are removed from support text, and the support assistant has no database access.
+- Governance: re-run the fairness and drift reports every quarter and after every retrain, keep the previous model for rollback.
+
+## Project structure and how to reproduce
+Developed and tested with Python 3.14 in GitHub Codespaces. Run every script from the repository root.
+
+| File | Purpose |
+|---|---|
+| `generate_data.py` | Data generator (seed 2026) |
+| `src/01_explore_orders.py`, `src/02_clean_orders.py` | Part A: exploration and cleaning |
+| `src/03_eta_regression.py`, `src/04_cancel_classifier.py`, `src/05_nn_challenger.py` | Part B: ETA regression, cancellation classifier, PyTorch challenger |
+| `src/06_customer_intelligence.py` | Part C: segmentation, PCA, anomalies, recommenders |
+| `src/support_assistant.py`, `src/07_support_eval.py` | Part D: retrieval, guardrails, ticket triage |
+| `src/api.py`, `src/08_api_test.py` | Part E: API and API tests |
+| `src/09_monitoring_fairness.py` | Part E: drift, fairness, responsible deployment |
+| `models/`, `reports/` | Saved models (all far below 25 MB) and Markdown results |
+
+Run order, with a virtual environment active:
+
+    pip install -r requirements.txt
+    python generate_data.py
+    python src/02_clean_orders.py
+    python src/03_eta_regression.py
+    python src/04_cancel_classifier.py
+    python src/05_nn_challenger.py
+    python src/06_customer_intelligence.py
+    python src/07_support_eval.py
+    python src/08_api_test.py
+    python src/09_monitoring_fairness.py
+    uvicorn api:app --app-dir src --port 8000
+
+All random seeds are 42 (the generator uses 2026). Data files are not committed; the schema is in the data dictionary above.
+
+## Deviations and limitations
+- The brief recommends MiniLM embeddings, ChromaDB and a local Llama model for the support assistant. This project uses TF-IDF retrieval (words plus character n-grams) with scikit-learn instead, which needs no downloads, runs in seconds and cannot invent policy because it only returns retrieved text. Its weakness is questions that share almost no words with the policy; embeddings and a re-ranker are the natural upgrade.
+- All data is synthetic and generated from simple additive rules, which is why linear models match or beat the neural network, and why the triage scores are near-perfect.
+- The guardrails are rule based and were tested on prompts written together with the rules, so real-world performance will be lower.
+- The PyTorch model was trained on CPU only.
